@@ -1,513 +1,56 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Test Chat WebSocket</title>
-    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
-
-        .container {
-            background: white;
-            border-radius: 15px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
-            max-width: 800px;
-            width: 100%;
-            overflow: hidden;
-        }
-
-        .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px;
-            text-align: center;
-        }
-
-        .header h1 {
-            font-size: 24px;
-            margin-bottom: 10px;
-        }
-
-        .status {
-            display: inline-block;
-            padding: 5px 15px;
-            border-radius: 20px;
-            background: rgba(255,255,255,0.2);
-            font-size: 14px;
-        }
-
-        .status.connected {
-            background: #48bb78;
-        }
-
-        .status.disconnected {
-            background: #f56565;
-        }
-
-        .login-section {
-            padding: 30px;
-        }
-
-        .login-section h2 {
-            margin-bottom: 20px;
-            color: #333;
-        }
-
-        .form-group {
-            margin-bottom: 15px;
-        }
-
-        label {
-            display: block;
-            margin-bottom: 5px;
-            color: #555;
-            font-weight: 500;
-        }
-
-        input[type="text"] {
-            width: 100%;
-            padding: 12px;
-            border: 2px solid #e2e8f0;
-            border-radius: 8px;
-            font-size: 14px;
-            transition: border-color 0.3s;
-        }
-
-        input[type="text"]:focus {
-            outline: none;
-            border-color: #667eea;
-        }
-
-        button {
-            width: 100%;
-            padding: 12px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: transform 0.2s;
-        }
-
-        button:hover {
-            transform: translateY(-2px);
-        }
-
-        button:active {
-            transform: translateY(0);
-        }
-
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        .chat-section {
-            display: none;
-            height: 600px;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .chat-section.active {
-            display: flex;
-        }
-
-        .users-list {
-            background: #f7fafc;
-            border-bottom: 2px solid #e2e8f0;
-            padding: 15px 20px;
-        }
-
-        .users-list h3 {
-            color: #333;
-            margin-bottom: 10px;
-            font-size: 16px;
-        }
-
-        .user-badges {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        .user-badge {
-            background: #667eea;
-            color: white;
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-size: 13px;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .user-badge.you {
-            background: #48bb78;
-        }
-
-        .online-dot {
-            width: 8px;
-            height: 8px;
-            background: #68d391;
-            border-radius: 50%;
-            display: inline-block;
-        }
-
-        .messages-container {
-            flex: 1;
-            overflow-y: auto;
-            padding: 20px;
-            background: #f9fafb;
-        }
-
-        .message {
-            margin-bottom: 15px;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .message.sent {
-            align-items: flex-end;
-        }
-
-        .message.received {
-            align-items: flex-start;
-        }
-
-        .message-header {
-            font-size: 12px;
-            color: #718096;
-            margin-bottom: 5px;
-            font-weight: 500;
-        }
-
-        .message-bubble {
-            max-width: 60%;
-            padding: 12px 16px;
-            border-radius: 18px;
-            word-wrap: break-word;
-        }
-
-        .message.sent .message-bubble {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border-bottom-right-radius: 4px;
-        }
-
-        .message.received .message-bubble {
-            background: white;
-            color: #333;
-            border: 1px solid #e2e8f0;
-            border-bottom-left-radius: 4px;
-        }
-
-        .message-input-container {
-            padding: 15px 20px;
-            background: white;
-            border-top: 2px solid #e2e8f0;
-            display: flex;
-            gap: 10px;
-        }
-
-        .message-input-container input {
-            flex: 1;
-        }
-
-        .message-input-container button {
-            width: auto;
-            padding: 12px 30px;
-        }
-
-        .notification {
-            background: #bee3f8;
-            color: #2c5282;
-            padding: 10px;
-            text-align: center;
-            font-size: 13px;
-            margin: 10px 20px;
-            border-radius: 8px;
-            border-left: 4px solid #3182ce;
-        }
-
-        .hidden {
-            display: none !important;
-        }
-
-        /* Scrollbar styling */
-        .messages-container::-webkit-scrollbar {
-            width: 6px;
-        }
-
-        .messages-container::-webkit-scrollbar-track {
-            background: #f1f1f1;
-        }
-
-        .messages-container::-webkit-scrollbar-thumb {
-            background: #cbd5e0;
-            border-radius: 3px;
-        }
-
-        .messages-container::-webkit-scrollbar-thumb:hover {
-            background: #a0aec0;
-        }
-    </style>
+    <link rel="stylesheet" href="css/main.css">
+    <title>Chat Application</title>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>💬 Test Chat WebSocket</h1>
-            <span class="status disconnected" id="connectionStatus">Déconnecté</span>
+
+<h2>One to One Chat | Spring boot & Websocket | By Alibou</h2>
+
+<div class="user-form" id="username-page">
+    <h2>Enter Chatroom</h2>
+    <form id="usernameForm">
+        <label for="nickname">Nickname:</label>
+        <input type="text" id="nickname" name="nickname" required>
+
+        <label for="fullname">Real Name:</label>
+        <input type="text" id="fullname" name="realname" required>
+
+        <button type="submit">Enter Chatroom</button>
+    </form>
+</div>
+
+<div class="chat-container hidden" id="chat-page">
+    <div class="users-list">
+        <div class="users-list-container">
+            <h2>Online Users</h2>
+            <ul id="connectedUsers">
+            </ul>
         </div>
-
-        <!-- Section de connexion -->
-        <div class="login-section" id="loginSection">
-            <h2>Se connecter au chat</h2>
-            <div class="form-group">
-                <label for="username">Nom d'utilisateur</label>
-                <input type="text" id="username" placeholder="Entrez votre nom..." />
-            </div>
-            <button onclick="connect()">Se connecter</button>
-        </div>
-
-        <!-- Section de chat -->
-        <div class="chat-section" id="chatSection">
-            <div class="users-list">
-                <h3>👥 Utilisateurs connectés</h3>
-                <div class="user-badges" id="usersList"></div>
-            </div>
-
-            <div class="messages-container" id="messagesContainer">
-                <div class="notification">
-                    Bienvenue ! Sélectionnez un utilisateur pour commencer à chatter.
-                </div>
-            </div>
-
-            <div class="message-input-container">
-                <input 
-                    type="text" 
-                    id="recipientInput" 
-                    placeholder="Nom du destinataire..."
-                />
-                <input 
-                    type="text" 
-                    id="messageInput" 
-                    placeholder="Votre message..."
-                    onkeypress="handleKeyPress(event)"
-                />
-                <button onclick="sendMessage()">Envoyer</button>
-            </div>
+        <div>
+            <p id="connected-user-fullname"></p>
+            <a class="logout" href="javascript:void(0)" id="logout">Logout</a>
         </div>
     </div>
 
-    <script>
-        let stompClient = null;
-        let currentUser = null;
-        let selectedRecipient = null;
+    <div class="chat-area">
+        <div class="chat-area" id="chat-messages">
+        </div>
 
-        function connect() {
-            const username = document.getElementById('username').value.trim();
-            
-            if (!username) {
-                alert('Veuillez entrer un nom d\'utilisateur');
-                return;
-            }
+        <form id="messageForm" name="messageForm" class="hidden">
+            <div class="message-input">
+                <input autocomplete="off" type="text" id="message" placeholder="Type your message...">
+                <button>Send</button>
+            </div>
+        </form>
+    </div>
+</div>
 
-            currentUser = username;
-
-            // Connexion WebSocket
-            const socket = new SockJS('http://localhost:8080/ws');
-            stompClient = Stomp.over(socket);
-
-            stompClient.connect({}, onConnected, onError);
-        }
-
-        function onConnected() {
-            console.log('Connecté au WebSocket');
-            
-            // Mettre à jour l'interface
-            document.getElementById('loginSection').classList.add('hidden');
-            document.getElementById('chatSection').classList.add('active');
-            document.getElementById('connectionStatus').textContent = 'Connecté';
-            document.getElementById('connectionStatus').classList.remove('disconnected');
-            document.getElementById('connectionStatus').classList.add('connected');
-
-            // S'abonner aux messages privés
-            stompClient.subscribe(`/user/${currentUser}/queue/messages`, onMessageReceived);
-
-            // S'abonner aux notifications d'utilisateurs
-            stompClient.subscribe('/user/topic', onUserUpdate);
-
-            // Enregistrer l'utilisateur
-            stompClient.send('/app/user.addUser', {}, JSON.stringify({
-                displayName: currentUser,
-                status: 'ONLINE'
-            }));
-
-            // Charger la liste des utilisateurs
-            fetchConnectedUsers();
-        }
-
-        function onError(error) {
-            console.error('Erreur de connexion:', error);
-            document.getElementById('connectionStatus').textContent = 'Erreur de connexion';
-        }
-
-        function fetchConnectedUsers() {
-            fetch('http://localhost:8080/user')
-                .then(response => response.json())
-                .then(users => {
-                    displayUsers(users);
-                })
-                .catch(error => console.error('Erreur:', error));
-        }
-
-        function displayUsers(users) {
-            const usersList = document.getElementById('usersList');
-            usersList.innerHTML = '';
-
-            users.forEach(user => {
-                const badge = document.createElement('div');
-                badge.className = 'user-badge' + (user.displayName === currentUser ? ' you' : '');
-                badge.innerHTML = `
-                    <span class="online-dot"></span>
-                    ${user.displayName}
-                    ${user.displayName === currentUser ? '(Vous)' : ''}
-                `;
-                
-                if (user.displayName !== currentUser) {
-                    badge.style.cursor = 'pointer';
-                    badge.onclick = () => selectRecipient(user.displayName);
-                }
-                
-                usersList.appendChild(badge);
-            });
-        }
-
-        function selectRecipient(username) {
-            selectedRecipient = username;
-            document.getElementById('recipientInput').value = username;
-            
-            // Charger l'historique des messages
-            fetch(`http://localhost:8080/messages/${currentUser}/${username}`)
-                .then(response => response.json())
-                .then(messages => {
-                    displayMessageHistory(messages);
-                })
-                .catch(error => console.error('Erreur:', error));
-        }
-
-        function displayMessageHistory(messages) {
-            const container = document.getElementById('messagesContainer');
-            container.innerHTML = '';
-
-            messages.forEach(msg => {
-                const isSent = msg.senderId === currentUser;
-                appendMessage(msg.senderId, msg.content, isSent);
-            });
-
-            scrollToBottom();
-        }
-
-        function sendMessage() {
-            const recipientInput = document.getElementById('recipientInput').value.trim();
-            const messageInput = document.getElementById('messageInput').value.trim();
-
-            if (!recipientInput || !messageInput) {
-                alert('Veuillez entrer un destinataire et un message');
-                return;
-            }
-
-            const chatMessage = {
-                senderId: currentUser,
-                recipientId: recipientInput,
-                content: messageInput,
-                timestamp: new Date()
-            };
-
-            stompClient.send('/app/chat', {}, JSON.stringify(chatMessage));
-
-            // Afficher le message envoyé
-            appendMessage(currentUser, messageInput, true);
-
-            // Vider le champ de message
-            document.getElementById('messageInput').value = '';
-            scrollToBottom();
-        }
-
-        function onMessageReceived(payload) {
-            const message = JSON.parse(payload.body);
-            console.log('Message reçu:', message);
-
-            appendMessage(message.senderId, message.content, false);
-            scrollToBottom();
-
-            // Mettre à jour le destinataire si ce n'est pas déjà fait
-            if (!selectedRecipient || selectedRecipient !== message.senderId) {
-                document.getElementById('recipientInput').value = message.senderId;
-            }
-        }
-
-        function onUserUpdate(payload) {
-            const user = JSON.parse(payload.body);
-            console.log('Mise à jour utilisateur:', user);
-            
-            // Recharger la liste des utilisateurs
-            fetchConnectedUsers();
-        }
-
-        function appendMessage(sender, content, isSent) {
-            const container = document.getElementById('messagesContainer');
-            
-            const messageDiv = document.createElement('div');
-            messageDiv.className = 'message ' + (isSent ? 'sent' : 'received');
-            
-            messageDiv.innerHTML = `
-                <div class="message-header">${isSent ? 'Vous' : sender}</div>
-                <div class="message-bubble">${content}</div>
-            `;
-            
-            container.appendChild(messageDiv);
-        }
-
-        function scrollToBottom() {
-            const container = document.getElementById('messagesContainer');
-            container.scrollTop = container.scrollHeight;
-        }
-
-        function handleKeyPress(event) {
-            if (event.key === 'Enter') {
-                sendMessage();
-            }
-        }
-
-        // Déconnexion propre
-        window.addEventListener('beforeunload', () => {
-            if (stompClient && currentUser) {
-                stompClient.send('/app/user.disconnectUser', {}, JSON.stringify({
-                    displayName: currentUser,
-                    status: 'OFFLINE'
-                }));
-            }
-        });
-    </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.1.4/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+<script src="/js/main.js"></script>
 </body>
 </html>
