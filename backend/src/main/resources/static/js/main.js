@@ -13,6 +13,11 @@ let nickname = null;
 let fullname = null;
 let selectedUserId = null;
 
+// ✅ NOUVELLES VARIABLES pour le typing
+let typingTimer;
+let isTyping = false;
+const TYPING_TIMEOUT = 5000; // 2 secondes
+
 function connect(event) {
     event.preventDefault();
     
@@ -33,9 +38,16 @@ function connect(event) {
 function onConnected() {
     console.log('✅ WebSocket connected!');
     
+    // S'abonner aux messages privés
     stompClient.subscribe(`/user/${nickname}/queue/messages`, onMessageReceived);
+    
+    // S'abonner au topic public pour les connexions/déconnexions
     stompClient.subscribe('/topic/public', onUserStatusUpdate);
+    
+    // ✅ NOUVEAU : S'abonner aux notifications typing
+    stompClient.subscribe(`/user/${nickname}/queue/typing`, onTypingReceived);
 
+    // Enregistrer l'utilisateur
     stompClient.send("/app/user.addUser", {}, JSON.stringify({
         displayName: nickname,
         fullName: fullname,
@@ -44,49 +56,14 @@ function onConnected() {
     
     document.querySelector('#connected-user-fullname').textContent = fullname;
     
-    // ✅ NOUVEAU : Charger les messages manqués
     setTimeout(() => {
         findAndDisplayConnectedUsers();
-        loadMissedMessages(); // ← Charger les messages non lus
     }, 300);
-}
-
-// ✅ NOUVELLE FONCTION : Charge les messages manqués depuis la dernière connexion
-async function loadMissedMessages() {
-    try {
-        // Récupérer tous les utilisateurs
-        const response = await fetch('/users');
-        const users = await response.json();
-        
-        // Pour chaque utilisateur, vérifier s'il y a de nouveaux messages
-        for (const user of users) {
-            if (user.displayName !== nickname) {
-                const messagesResponse = await fetch(`/messages/${nickname}/${user.displayName}`);
-                const messages = await messagesResponse.json();
-                
-                // Si des messages existent et que la conversation n'est pas ouverte
-                if (messages.length > 0 && selectedUserId !== user.displayName) {
-                    // Afficher un badge de notification
-                    const userItem = document.querySelector(`#${user.displayName}`);
-                    if (userItem) {
-                        const badge = userItem.querySelector('.nbr-msg');
-                        if (badge) {
-                            badge.classList.remove('hidden');
-                            badge.textContent = messages.length;
-                        }
-                    }
-                }
-            }
-        }
-    } catch (error) {
-        console.error('Error loading missed messages:', error);
-    }
 }
 
 // Gérer les notifications de connexion/déconnexion
 function onUserStatusUpdate(payload) {
     console.log('👤 User status update:', payload.body);
-    // Recharger la liste des utilisateurs
     findAndDisplayConnectedUsers();
 }
 
@@ -102,7 +79,6 @@ async function findAndDisplayConnectedUsers() {
         let users = await response.json();
         console.log('👥 All users:', users);
         
-        // Filtrer l'utilisateur actuel
         users = users.filter(user => user.displayName !== nickname);
         console.log('👥 Other users:', users);
         
@@ -161,29 +137,23 @@ function appendUserElement(user, usersList) {
 }
 
 function userItemClick(event) {
-    // Désactiver tous les utilisateurs
     document.querySelectorAll('.user-item').forEach(item => {
         item.classList.remove('active');
     });
     
-    // Activer l'utilisateur cliqué
     const clickedUser = event.currentTarget;
     clickedUser.classList.add('active');
     
-    // Afficher le formulaire de message
     messageForm.classList.remove('hidden');
 
-    // Définir l'utilisateur sélectionné
     selectedUserId = clickedUser.getAttribute('id');
     
-    // Réinitialiser le badge
     const badge = clickedUser.querySelector('.nbr-msg');
     if (badge) {
         badge.classList.add('hidden');
         badge.textContent = '0';
     }
     
-    // Charger l'historique
     fetchAndDisplayUserChat();
 }
 
@@ -240,6 +210,12 @@ function sendMessage(event) {
     displayMessage(nickname, content);
     messageInput.value = '';
     chatArea.scrollTop = chatArea.scrollHeight;
+    
+    // ✅ NOUVEAU : Arrêter le statut typing après envoi
+    if (isTyping) {
+        isTyping = false;
+        sendTypingStatus(false);
+    }
 }
 
 function onMessageReceived(payload) {
@@ -247,16 +223,14 @@ function onMessageReceived(payload) {
     
     const message = JSON.parse(payload.body);
     
-    // Si c'est un message pour la conversation active
     if (selectedUserId && selectedUserId === message.senderId) {
         console.log('💬 Displaying message in active chat');
         displayMessage(message.senderId, message.content);
         chatArea.scrollTop = chatArea.scrollHeight;
     } else {
-        // Sinon, afficher un badge de notification
         console.log('🔔 Showing notification badge');
         const userItem = document.querySelector(`#${message.senderId}`);
-        if (userItem && !userItem.classList.contains('active')) {
+        if (userItem) {
             const badge = userItem.querySelector('.nbr-msg');
             if (badge) {
                 badge.classList.remove('hidden');
@@ -266,6 +240,73 @@ function onMessageReceived(payload) {
         }
     }
 }
+
+// ✅ NOUVELLE FONCTION : Gérer les notifications typing
+function onTypingReceived(payload) {
+    console.log('⌨️ Typing notification received:', payload.body);
+    
+    const notification = JSON.parse(payload.body);
+    
+    // Afficher uniquement si c'est la conversation active
+    if (selectedUserId === notification.senderId) {
+        const typingIndicator = document.getElementById('typing-indicator');
+        
+        if (notification.typing === 'TYPING') {
+            typingIndicator.textContent = `${notification.senderId} est en train d'écrire...`;
+            typingIndicator.classList.remove('hidden');
+            console.log('✅ Showing typing indicator');
+        } else {
+            typingIndicator.classList.add('hidden');
+            console.log('❌ Hiding typing indicator');
+        }
+    }
+}
+
+// ✅ NOUVELLE FONCTION : Envoyer le statut typing
+function sendTypingStatus(isTypingNow) {
+    if (!stompClient || !selectedUserId) return;
+    
+    const typingNotification = {
+        senderId: nickname,
+        recipientId: selectedUserId,
+        typing: isTypingNow ? 'TYPING' : 'NOT_TYPING'
+    };
+    
+    console.log('📤 Sending typing status:', typingNotification);
+    stompClient.send('/app/user.typing', {}, JSON.stringify(typingNotification));
+}
+
+// ✅ NOUVEAU : Détecter quand l'utilisateur tape
+messageInput.addEventListener('input', function(event) {
+    const content = event.target.value.trim();
+    
+    if (content.length > 0 && selectedUserId) {
+        // Si pas encore en train de taper, envoyer "TYPING"
+        if (!isTyping) {
+            isTyping = true;
+            sendTypingStatus(true);
+            console.log('🔤 Started typing');
+        }
+        
+        // Réinitialiser le timer
+        clearTimeout(typingTimer);
+        
+        // Si l'utilisateur arrête de taper pendant 2 secondes
+        typingTimer = setTimeout(() => {
+            isTyping = false;
+            sendTypingStatus(false);
+            console.log('⏸️ Stopped typing');
+        }, TYPING_TIMEOUT);
+    } else {
+        // Champ vide = arrêter le statut "typing"
+        clearTimeout(typingTimer);
+        if (isTyping) {
+            isTyping = false;
+            sendTypingStatus(false);
+            console.log('⏸️ Input cleared');
+        }
+    }
+});
 
 function onError(error) {
     console.error('❌ WebSocket error:', error);
@@ -283,7 +324,6 @@ function onLogout() {
     window.location.reload();
 }
 
-// Event listeners
 usernameForm.addEventListener('submit', connect);
 messageForm.addEventListener('submit', sendMessage);
 logout.addEventListener('click', onLogout);

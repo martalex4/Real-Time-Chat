@@ -202,3 +202,30 @@ a.logout {
     color: #fff;
     text-decoration: none;
 }
+
+/* ✅ NOUVEAU : Style pour l'indicateur typing */
+.typing-indicator {
+    padding: 10px 15px;
+    font-size: 14px;
+    font-style: italic;
+    color: #7f8c8d;
+    background-color: #ecf0f1;
+    border-radius: 5px;
+    margin: 10px 0;
+    animation: fadeIn 0.3s;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.typing-indicator.hidden {
+    display: none;
+}
