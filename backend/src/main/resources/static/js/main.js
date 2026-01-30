@@ -33,13 +33,9 @@ function connect(event) {
 function onConnected() {
     console.log('✅ WebSocket connected!');
     
-    // S'abonner aux messages privés
     stompClient.subscribe(`/user/${nickname}/queue/messages`, onMessageReceived);
-    
-    // S'abonner au topic public pour les connexions/déconnexions
     stompClient.subscribe('/topic/public', onUserStatusUpdate);
 
-    // Enregistrer l'utilisateur
     stompClient.send("/app/user.addUser", {}, JSON.stringify({
         displayName: nickname,
         fullName: fullname,
@@ -48,10 +44,43 @@ function onConnected() {
     
     document.querySelector('#connected-user-fullname').textContent = fullname;
     
-    // Charger les utilisateurs après un petit délai
+    // ✅ NOUVEAU : Charger les messages manqués
     setTimeout(() => {
         findAndDisplayConnectedUsers();
+        loadMissedMessages(); // ← Charger les messages non lus
     }, 300);
+}
+
+// ✅ NOUVELLE FONCTION : Charge les messages manqués depuis la dernière connexion
+async function loadMissedMessages() {
+    try {
+        // Récupérer tous les utilisateurs
+        const response = await fetch('/users');
+        const users = await response.json();
+        
+        // Pour chaque utilisateur, vérifier s'il y a de nouveaux messages
+        for (const user of users) {
+            if (user.displayName !== nickname) {
+                const messagesResponse = await fetch(`/messages/${nickname}/${user.displayName}`);
+                const messages = await messagesResponse.json();
+                
+                // Si des messages existent et que la conversation n'est pas ouverte
+                if (messages.length > 0 && selectedUserId !== user.displayName) {
+                    // Afficher un badge de notification
+                    const userItem = document.querySelector(`#${user.displayName}`);
+                    if (userItem) {
+                        const badge = userItem.querySelector('.nbr-msg');
+                        if (badge) {
+                            badge.classList.remove('hidden');
+                            badge.textContent = messages.length;
+                        }
+                    }
+                }
+            }
+        }
+    } catch (error) {
+        console.error('Error loading missed messages:', error);
+    }
 }
 
 // Gérer les notifications de connexion/déconnexion
