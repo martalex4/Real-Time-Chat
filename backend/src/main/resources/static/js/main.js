@@ -14,6 +14,8 @@ let fullname = null;
 let selectedUserId = null;
 
 function connect(event) {
+    event.preventDefault();
+    
     nickname = document.querySelector('#nickname').value.trim();
     fullname = document.querySelector('#fullname').value.trim();
 
@@ -26,225 +28,234 @@ function connect(event) {
 
         stompClient.connect({}, onConnected, onError);
     }
-    event.preventDefault();
 }
 
 function onConnected() {
-    console.log('WebSocket connected!');
+    console.log('✅ WebSocket connected!');
     
-    // S'abonner aux messages
+    // S'abonner aux messages privés
     stompClient.subscribe(`/user/${nickname}/queue/messages`, onMessageReceived);
-    stompClient.subscribe(`/user/public`, onMessageReceived);
+    
+    // S'abonner au topic public pour les connexions/déconnexions
+    stompClient.subscribe('/topic/public', onUserStatusUpdate);
 
     // Enregistrer l'utilisateur
-    stompClient.send("/app/user.addUser",
-        {},
-        JSON.stringify({
-            displayName: nickname,
-            fullName: fullname,
-            status: 'ONLINE'
-        })
-    );
+    stompClient.send("/app/user.addUser", {}, JSON.stringify({
+        displayName: nickname,
+        fullName: fullname,
+        status: 'ONLINE'
+    }));
     
     document.querySelector('#connected-user-fullname').textContent = fullname;
     
-    // ✅ CORRECTION : Attendre un peu que le serveur enregistre l'utilisateur
+    // Charger les utilisateurs après un petit délai
     setTimeout(() => {
         findAndDisplayConnectedUsers();
-    }, 500);
+    }, 300);
+}
+
+// Gérer les notifications de connexion/déconnexion
+function onUserStatusUpdate(payload) {
+    console.log('👤 User status update:', payload.body);
+    // Recharger la liste des utilisateurs
+    findAndDisplayConnectedUsers();
 }
 
 async function findAndDisplayConnectedUsers() {
     try {
-        console.log('Fetching connected users...');
-        const connectedUsersResponse = await fetch('/users');
+        console.log('📡 Fetching connected users...');
+        const response = await fetch('/users');
         
-        if (!connectedUsersResponse.ok) {
-            throw new Error(`HTTP error! status: ${connectedUsersResponse.status}`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
         }
         
-        let connectedUsers = await connectedUsersResponse.json();
-        console.log('Connected users:', connectedUsers);
+        let users = await response.json();
+        console.log('👥 All users:', users);
         
         // Filtrer l'utilisateur actuel
-        connectedUsers = connectedUsers.filter(user => user.displayName !== nickname);
+        users = users.filter(user => user.displayName !== nickname);
+        console.log('👥 Other users:', users);
         
-        const connectedUsersList = document.getElementById('connectedUsers');
-        connectedUsersList.innerHTML = '';
+        const usersList = document.getElementById('connectedUsers');
+        usersList.innerHTML = '';
 
-        if (connectedUsers.length === 0) {
-            const emptyMessage = document.createElement('li');
-            emptyMessage.textContent = 'No other users online';
-            emptyMessage.style.color = '#fff';
-            emptyMessage.style.fontStyle = 'italic';
-            connectedUsersList.appendChild(emptyMessage);
+        if (users.length === 0) {
+            const emptyMsg = document.createElement('li');
+            emptyMsg.textContent = 'No other users online';
+            emptyMsg.style.color = '#fff';
+            emptyMsg.style.fontStyle = 'italic';
+            emptyMsg.style.padding = '10px';
+            usersList.appendChild(emptyMsg);
             return;
         }
 
-        connectedUsers.forEach((user, index) => {
-            appendUserElement(user, connectedUsersList);
-            if (index < connectedUsers.length - 1) {
+        users.forEach((user, index) => {
+            appendUserElement(user, usersList);
+            if (index < users.length - 1) {
                 const separator = document.createElement('li');
                 separator.classList.add('separator');
-                connectedUsersList.appendChild(separator);
+                usersList.appendChild(separator);
             }
         });
     } catch (error) {
-        console.error('Error fetching connected users:', error);
+        console.error('❌ Error fetching users:', error);
     }
 }
 
-function appendUserElement(user, connectedUsersList) {
-    const listItem = document.createElement('li');
-    listItem.classList.add('user-item');
-    listItem.id = user.displayName;
+function appendUserElement(user, usersList) {
+    const li = document.createElement('li');
+    li.classList.add('user-item');
+    li.id = user.displayName;
 
-    const userImage = document.createElement('img');
-    userImage.src = '../img/user_icon.png';
-    userImage.alt = user.fullName;
-    // ✅ Gestion d'erreur si l'image n'existe pas
-    userImage.onerror = function() {
+    const img = document.createElement('img');
+    img.src = '../img/user_icon.png';
+    img.alt = user.fullName;
+    img.onerror = function() {
         this.style.display = 'none';
     };
 
-    const usernameSpan = document.createElement('span');
-    usernameSpan.textContent = user.fullName || user.displayName;
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = user.fullName || user.displayName;
 
-    const receivedMsgs = document.createElement('span');
-    receivedMsgs.textContent = '0';
-    receivedMsgs.classList.add('nbr-msg', 'hidden');
+    const badge = document.createElement('span');
+    badge.textContent = '0';
+    badge.classList.add('nbr-msg', 'hidden');
 
-    listItem.appendChild(userImage);
-    listItem.appendChild(usernameSpan);
-    listItem.appendChild(receivedMsgs);
+    li.appendChild(img);
+    li.appendChild(nameSpan);
+    li.appendChild(badge);
 
-    listItem.addEventListener('click', userItemClick);
+    li.addEventListener('click', userItemClick);
 
-    connectedUsersList.appendChild(listItem);
+    usersList.appendChild(li);
 }
 
 function userItemClick(event) {
+    // Désactiver tous les utilisateurs
     document.querySelectorAll('.user-item').forEach(item => {
         item.classList.remove('active');
     });
-    messageForm.classList.remove('hidden');
-
+    
+    // Activer l'utilisateur cliqué
     const clickedUser = event.currentTarget;
     clickedUser.classList.add('active');
+    
+    // Afficher le formulaire de message
+    messageForm.classList.remove('hidden');
 
+    // Définir l'utilisateur sélectionné
     selectedUserId = clickedUser.getAttribute('id');
-    fetchAndDisplayUserChat().then();
-
-    const nbrMsg = clickedUser.querySelector('.nbr-msg');
-    if (nbrMsg) {
-        nbrMsg.classList.add('hidden');
-        nbrMsg.textContent = '0';
+    
+    // Réinitialiser le badge
+    const badge = clickedUser.querySelector('.nbr-msg');
+    if (badge) {
+        badge.classList.add('hidden');
+        badge.textContent = '0';
     }
+    
+    // Charger l'historique
+    fetchAndDisplayUserChat();
 }
 
 function displayMessage(senderId, content) {
-    const messageContainer = document.createElement('div');
-    messageContainer.classList.add('message');
+    const messageDiv = document.createElement('div');
+    messageDiv.classList.add('message');
+    
     if (senderId === nickname) {
-        messageContainer.classList.add('sender');
+        messageDiv.classList.add('sender');
     } else {
-        messageContainer.classList.add('receiver');
+        messageDiv.classList.add('receiver');
     }
-    const message = document.createElement('p');
-    message.textContent = content;
-    messageContainer.appendChild(message);
-    chatArea.appendChild(messageContainer);
+    
+    const p = document.createElement('p');
+    p.textContent = content;
+    messageDiv.appendChild(p);
+    chatArea.appendChild(messageDiv);
 }
 
 async function fetchAndDisplayUserChat() {
     try {
-        const userChatResponse = await fetch(`/messages/${nickname}/${selectedUserId}`);
-        const userChat = await userChatResponse.json();
+        console.log(`📨 Loading chat with ${selectedUserId}...`);
+        const response = await fetch(`/messages/${nickname}/${selectedUserId}`);
+        const messages = await response.json();
+        
         chatArea.innerHTML = '';
-        userChat.forEach(chat => {
-            displayMessage(chat.senderId, chat.content);
+        messages.forEach(msg => {
+            displayMessage(msg.senderId, msg.content);
         });
         chatArea.scrollTop = chatArea.scrollHeight;
     } catch (error) {
-        console.error('Error fetching chat messages:', error);
+        console.error('❌ Error loading chat:', error);
+    }
+}
+
+function sendMessage(event) {
+    event.preventDefault();
+    
+    const content = messageInput.value.trim();
+    if (!content || !stompClient || !selectedUserId) {
+        return;
+    }
+    
+    const chatMessage = {
+        senderId: nickname,
+        recipientId: selectedUserId,
+        content: content,
+        timestamp: new Date()
+    };
+    
+    console.log('📤 Sending message:', chatMessage);
+    
+    stompClient.send("/app/chat", {}, JSON.stringify(chatMessage));
+    displayMessage(nickname, content);
+    messageInput.value = '';
+    chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function onMessageReceived(payload) {
+    console.log('📩 Message received:', payload.body);
+    
+    const message = JSON.parse(payload.body);
+    
+    // Si c'est un message pour la conversation active
+    if (selectedUserId && selectedUserId === message.senderId) {
+        console.log('💬 Displaying message in active chat');
+        displayMessage(message.senderId, message.content);
+        chatArea.scrollTop = chatArea.scrollHeight;
+    } else {
+        // Sinon, afficher un badge de notification
+        console.log('🔔 Showing notification badge');
+        const userItem = document.querySelector(`#${message.senderId}`);
+        if (userItem && !userItem.classList.contains('active')) {
+            const badge = userItem.querySelector('.nbr-msg');
+            if (badge) {
+                badge.classList.remove('hidden');
+                let count = parseInt(badge.textContent) || 0;
+                badge.textContent = count + 1;
+            }
+        }
     }
 }
 
 function onError(error) {
-    console.error('WebSocket error:', error);
-    alert('Could not connect to WebSocket server. Please refresh this page to try again!');
-}
-
-function sendMessage(event) {
-    const messageContent = messageInput.value.trim();
-    if (messageContent && stompClient) {
-        const chatMessage = {
-            senderId: nickname,
-            recipientId: selectedUserId,
-            content: messageInput.value.trim(),
-            timestamp: new Date()
-        };
-        stompClient.send("/app/chat", {}, JSON.stringify(chatMessage));
-        displayMessage(nickname, messageInput.value.trim());
-        messageInput.value = '';
-    }
-    chatArea.scrollTop = chatArea.scrollHeight;
-    event.preventDefault();
-}
-
-async function onMessageReceived(payload) {
-    console.log('Message received', payload);
-    
-    // Rafraîchir la liste des utilisateurs
-    await findAndDisplayConnectedUsers();
-    
-    const message = JSON.parse(payload.body);
-    
-    // Si c'est juste une notification de connexion/déconnexion
-    if (message.displayName) {
-        return;
-    }
-    
-    // Si c'est un message de chat
-    if (selectedUserId && selectedUserId === message.senderId) {
-        displayMessage(message.senderId, message.content);
-        chatArea.scrollTop = chatArea.scrollHeight;
-    }
-
-    if (selectedUserId) {
-        const activeUser = document.querySelector(`#${selectedUserId}`);
-        if (activeUser) {
-            activeUser.classList.add('active');
-        }
-    } else {
-        messageForm.classList.add('hidden');
-    }
-
-    const notifiedUser = document.querySelector(`#${message.senderId}`);
-    if (notifiedUser && !notifiedUser.classList.contains('active')) {
-        const nbrMsg = notifiedUser.querySelector('.nbr-msg');
-        if (nbrMsg) {
-            nbrMsg.classList.remove('hidden');
-            nbrMsg.textContent = '1';
-        }
-    }
+    console.error('❌ WebSocket error:', error);
+    alert('Could not connect to WebSocket. Please refresh and try again.');
 }
 
 function onLogout() {
     if (stompClient && stompClient.connected) {
-        stompClient.send("/app/user.disconnectUser",
-            {},
-            JSON.stringify({
-                displayName: nickname,
-                fullName: fullname,
-                status: 'OFFLINE'
-            })
-        );
+        stompClient.send("/app/user.disconnectUser", {}, JSON.stringify({
+            displayName: nickname,
+            fullName: fullname,
+            status: 'OFFLINE'
+        }));
     }
     window.location.reload();
 }
 
-usernameForm.addEventListener('submit', connect, true);
-messageForm.addEventListener('submit', sendMessage, true);
-logout.addEventListener('click', onLogout, true);
+// Event listeners
+usernameForm.addEventListener('submit', connect);
+messageForm.addEventListener('submit', sendMessage);
+logout.addEventListener('click', onLogout);
 window.onbeforeunload = () => onLogout();

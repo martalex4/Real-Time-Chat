@@ -19,22 +19,22 @@ public class ChatController {
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatMessageService chatMessageService;
 
-    @MessageMapping("chat")
-
-    public void processMessage(
-        @Payload ChatMessage chatMessage
-    ) {
+    @MessageMapping("/chat")
+    public void processMessage(@Payload ChatMessage chatMessage) {
+        System.out.println("📥 Received message: " + chatMessage.getContent() + " | from: " + chatMessage.getSenderId() + " to: " + chatMessage.getRecipientId());
+        
         ChatMessage savedMsg = chatMessageService.save(chatMessage);
+        
+        System.out.println("📤 Sending to user: " + chatMessage.getRecipientId() + " via /user/" + chatMessage.getRecipientId() + "/queue/messages");
+        
+        // ✅ IMPORTANT : Envoyer le message COMPLET
         messagingTemplate.convertAndSendToUser(
             chatMessage.getRecipientId(),
             "/queue/messages",
-            ChatNotification.builder()
-            .id(savedMsg.getId())
-            .senderId(savedMsg.getSenderId())
-            .recipientId(savedMsg.getRecipientId())
-            .content(savedMsg.getContent())
-            .build()
+            savedMsg
         );
+        
+        System.out.println("✅ Message sent!");
     }
 
     @GetMapping("/messages/{senderId}/{recipientId}")
@@ -44,5 +44,4 @@ public class ChatController {
     ) {
         return ResponseEntity.ok(chatMessageService.findByChatMessages(senderId, recipientId));
     }
-    
 }

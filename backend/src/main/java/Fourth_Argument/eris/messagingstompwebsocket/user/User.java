@@ -1,16 +1,15 @@
 package Fourth_Argument.eris.messagingstompwebsocket.user;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
-
 import lombok.Data;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 
 @Data
-@Document
+@AllArgsConstructor
+@NoArgsConstructor
 public class User {
-    @Id
-    private String displayName;  // nickname
-    private String fullName;      // ✅ AJOUT
+    private String displayName;
+    private String fullName;
     private UserStatus status;
     private TypingStatus typing;
 }

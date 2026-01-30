@@ -13,28 +13,22 @@ import lombok.RequiredArgsConstructor;
 
 @Controller
 @RequiredArgsConstructor
-
 public class UserController {
     private final UserService service;
 
     @MessageMapping("/user.addUser")
-    @SendTo("/user/public")
-    public User addUser(
-        @Payload User user
-    ) {
+    @SendTo("/topic/public")  // ✅ CHANGÉ : /user/public → /topic/public
+    public User addUser(@Payload User user) {
         service.saveUser(user);
         return user;
     }
 
     @MessageMapping("/user.disconnectUser")
-    @SendTo("/user/public")
-    public User disconnect(
-        @Payload User user
-    ) {
+    @SendTo("/topic/public")  // ✅ CHANGÉ : /user/public → /topic/public
+    public User disconnect(@Payload User user) {
         service.disconnect(user);
         return user;
     }
-
 
     @GetMapping("/users")
     public ResponseEntity<List<User>> findConnectedUsers() {

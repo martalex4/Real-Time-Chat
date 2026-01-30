@@ -1,33 +1,39 @@
 package Fourth_Argument.eris.messagingstompwebsocket.user;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
-import lombok.RequiredArgsConstructor;
-
-
 @Service
-@RequiredArgsConstructor
 public class UserService {
 
-    private final UserRepository userRepository;
+    // Stockage en mémoire
+    private final Map<String, User> users = new ConcurrentHashMap<>();
     
     public void saveUser(User user) {
         user.setStatus(UserStatus.ONLINE);
-        userRepository.save(user);
+        users.put(user.getDisplayName(), user);
+        System.out.println("✅ User saved: " + user.getDisplayName() + " (" + user.getFullName() + ")");
     }
 
     public void disconnect(User user) {
-        var storeUser = userRepository.findById(user.getDisplayName())
-                .orElse(null);
-        if (storeUser != null) {
-            storeUser.setStatus(UserStatus.OFFLINE);
-            userRepository.save(storeUser);
+        User storedUser = users.get(user.getDisplayName());
+        if (storedUser != null) {
+            storedUser.setStatus(UserStatus.OFFLINE);
+            users.put(user.getDisplayName(), storedUser);
+            System.out.println("❌ User disconnected: " + user.getDisplayName());
         }
     }
 
     public List<User> findConnectedUsers() {
-        return userRepository.findAllByStatus(UserStatus.ONLINE);
+        List<User> connectedUsers = users.values().stream()
+            .filter(user -> user.getStatus() == UserStatus.ONLINE)
+            .collect(Collectors.toList());
+        
+        System.out.println("👥 Connected users: " + connectedUsers.size());
+        return connectedUsers;
     }
 }
