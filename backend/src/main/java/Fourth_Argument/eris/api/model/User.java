@@ -2,6 +2,8 @@ package Fourth_Argument.eris.api.model;
 
 import java.time.LocalDateTime;
 
+import Fourth_Argument.eris.api.config.TypingStatus;
+import Fourth_Argument.eris.api.config.UserWsStatus;
 import lombok.Data;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +22,8 @@ public class User {
     private String username;
     private String email;
     private String password;
+    private UserStatus status;
+    private TypingStatus typing;
 
     @Column(name = "display_name")
     private String displayName;

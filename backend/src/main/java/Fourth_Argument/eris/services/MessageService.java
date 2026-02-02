@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
-import Fourth_Argument.eris.api.dto.ChannelDTO;
 import Fourth_Argument.eris.api.dto.MessageDTO;
 import Fourth_Argument.eris.api.mapper.MessageMapper;
 import Fourth_Argument.eris.api.model.Channel;
